@@ -1,0 +1,3 @@
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+7 * * * * root flock -n -o /var/lib/github-cron/lock github-cron 2>&1 | logger -t github-cron

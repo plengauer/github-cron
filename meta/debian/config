@@ -1,0 +1,22 @@
+#!/bin/bash
+set -e
+. /usr/share/debconf/confmodule
+
+for _ in 1 2 3; do
+  db_input critical github-cron/github_app_id || true
+  db_input critical github-cron/github_app_private_key || true
+  db_go || true
+  db_get github-cron/github_app_id
+  app_id="$RET"
+  db_get github-cron/github_app_private_key
+  private_key="$RET"
+  if [ -n "$app_id" ] && [[ "$private_key" = /* ]] && [ -f "$private_key" ]; then break; fi
+  db_fset github-cron/github_app_id seen false
+  db_fset github-cron/github_app_private_key seen false
+  db_fset github-cron/invalid seen false
+  db_input critical github-cron/invalid || break
+done
+
+db_input high github-cron/otlp_endpoint || true
+db_input high github-cron/otlp_headers || true
+db_go || true

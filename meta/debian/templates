@@ -1,0 +1,30 @@
+Template: github-cron/github_app_id
+Type: string
+Description: GitHub App ID:
+ The ID of the GitHub App used to send repository dispatches. The app needs the
+ repository permission "Contents: write" and must be installed on all accounts
+ whose repositories should be triggered.
+
+Template: github-cron/github_app_private_key
+Type: string
+Description: Absolute path to the private key (.pem) of the GitHub App:
+ The file is copied to /etc/github-cron/private-key.pem, where only root can read
+ it. The original file is not needed after the installation and should be deleted.
+
+Template: github-cron/otlp_endpoint
+Type: string
+Description: OTLP endpoint (optional):
+ The endpoint to export traces, metrics, and logs to, for example
+ https://collector.example.com:4318. Leave empty to not export any telemetry.
+
+Template: github-cron/otlp_headers
+Type: password
+Description: OTLP headers (optional):
+ Comma-separated headers to send to the OTLP endpoint, for example
+ "Authorization=Bearer abc". Leave empty if no headers are needed.
+
+Template: github-cron/invalid
+Type: error
+Description: Invalid GitHub App configuration
+ The GitHub App ID is mandatory, and the path to its private key must be absolute
+ and point to an existing file.

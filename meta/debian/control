@@ -1,0 +1,13 @@
+Package: github-cron
+Version: 0.1.0
+Architecture: all
+Section: admin
+Priority: optional
+Pre-Depends: debconf (>= 0.5)
+Depends: bash, coreutils, util-linux, bsdutils, grep, sed, mawk | gawk | awk, cron | cron-daemon, ca-certificates, curl, jq, openssl, gh, opentelemetry-shell
+Maintainer: Philipp Lengauer
+Homepage: https://github.com/plengauer/github-cron
+Description: Reliable cron triggers for GitHub workflows
+ Sends the repository dispatches cron.hourly, cron.daily, cron.weekly,
+ cron.monthly, and cron.yearly to all repositories a GitHub App can access.
+ Failed and missed dispatches are stored and retried in the next run.

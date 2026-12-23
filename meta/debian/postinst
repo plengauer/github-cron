@@ -1,0 +1,47 @@
+#!/bin/bash
+set -e
+. /usr/share/debconf/confmodule
+[ "$1" = configure ] || [ "$1" = reconfigure ] || exit 0
+
+function fail {
+  echo "github-cron: $1 Fix it with 'dpkg-reconfigure github-cron' or 'apt-get install --fix-broken'." >&2
+  exit 1
+}
+
+umask 077
+directory=/etc/github-cron
+db_get github-cron/github_app_id
+app_id="$RET"
+db_get github-cron/github_app_private_key
+private_key="$RET"
+db_get github-cron/otlp_endpoint
+otlp_endpoint="$RET"
+db_get github-cron/otlp_headers
+otlp_headers="$RET"
+
+[ -n "$app_id" ] || fail "The GitHub App ID is missing."
+[[ "$private_key" = /* ]] && [ -f "$private_key" ] && [ -r "$private_key" ] || fail "The private key '$private_key' is not a readable file with an absolute path."
+openssl pkey -in "$private_key" -passin pass: -noout 2> /dev/null || fail "The file '$private_key' is not a valid unencrypted private key."
+
+install -d -o root -g root -m 0700 "$directory" /var/lib/github-cron
+if ! [ "$private_key" -ef "$directory"/private-key.pem ]; then
+  install -o root -g root -m 0400 "$private_key" "$directory"/private-key.pem.new
+  mv "$directory"/private-key.pem.new "$directory"/private-key.pem
+  db_set github-cron/github_app_private_key "$directory"/private-key.pem
+fi
+chown root:root "$directory"/private-key.pem
+chmod 0400 "$directory"/private-key.pem
+
+{
+  printf 'GITHUB_APP_ID=%q\n' "$app_id"
+  if [ -n "$otlp_endpoint" ]; then
+    printf 'export OTEL_EXPORTER_OTLP_ENDPOINT=%q\n' "$otlp_endpoint"
+    printf 'export OTEL_EXPORTER_OTLP_HEADERS=%q\n' "$otlp_headers"
+  else
+    printf 'export OTEL_%s_EXPORTER=none\n' TRACES METRICS LOGS
+  fi
+} > "$directory"/github-cron.conf.new
+chmod 0400 "$directory"/github-cron.conf.new
+mv "$directory"/github-cron.conf.new "$directory"/github-cron.conf
+
+db_stop

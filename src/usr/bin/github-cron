@@ -1,0 +1,58 @@
+#!/bin/bash
+export OTEL_SERVICE_NAME="GitHub Cron"
+export OTEL_SHELL_CONFIG_MUTE_BUILTINS=TRUE
+. /etc/github-cron/github-cron.conf || exit 1
+. otel.sh
+set -o pipefail
+cd /var/lib/github-cron && touch queue repositories || exit 1
+
+function base64url { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+function github_app { curl -sS --fail --retry 3 --max-time 60 -H 'Accept: application/vnd.github+json' -H @- "$@" <<< "Authorization: Bearer $jwt"; }
+
+now="$(($(date +%s) / 3600 * 3600))"
+last="$(cat last_run 2> /dev/null || echo "$((now - 3600))")"
+
+unsigned="$(echo '{"alg":"RS256","typ":"JWT"}' | base64url).$(jq -nc --arg iss "$GITHUB_APP_ID" '(now | floor) as $now | { iat: ($now - 60), exp: ($now + 540), iss: $iss }' | base64url)"
+jwt="$unsigned.$(echo -n "$unsigned" | openssl dgst -sha256 -sign /etc/github-cron/private-key.pem -binary | base64url)"
+
+export GH_TOKEN
+declare -A tokens
+while read -r installation; do
+  GH_TOKEN="$(github_app -X POST https://api.github.com/app/installations/"$installation"/access_tokens | jq -r '.token')"
+  tokens[$installation]="$GH_TOKEN"
+  [ -n "$GH_TOKEN" ] && gh api --paginate '/installation/repositories?per_page=100' --jq '.repositories[] | select(.archived or .disabled | not) | .full_name' < /dev/null | sed "s~^~$installation ~" > repositories.fetched && cat repositories.fetched || grep "^$installation " repositories
+done < <(github_app 'https://api.github.com/app/installations?per_page=100' | jq -r '.[] | select(.suspended_at == null) | .id' || cut -d ' ' -f 1 repositories | sort -u) > repositories.new
+mv repositories.new repositories
+[ -s repositories ] || { echo "No repositories are accessible." >&2; exit 1; }
+
+seq -f '@%.0f' "$((last + 3600))" 3600 "$now" | date -u -f - '+%-H %u %-d %-j' | while read -r hour weekday day yearday; do
+  echo hourly/0
+  echo daily/"$hour"
+  echo weekly/"$(((weekday - 1) * 24 + hour))"
+  [ "$day" -gt 28 ] || echo monthly/"$(((day - 1) * 24 + hour))"
+  [ "$yearday" -gt 365 ] || echo yearly/"$(((yearday - 1) * 24 + hour))"
+done | sort -u > slots
+
+cut -d ' ' -f 2 repositories | jq -rR '. as $repository
+  | { hourly: 1, daily: 24, weekly: (7 * 24), monthly: (28 * 24), yearly: (365 * 24) } | to_entries[]
+  | ("\(.key) \($repository)" | ascii_downcase | explode | reduce .[] as $char (0; (. * 31 + $char) % 2147483647)) as $hash
+  | "\(.key)/\($hash % .value) \(.key) \($repository)"' | sort | join -o 2.2,2.3 slots - \
+  | cat queue - | awk 'NR == FNR { visible[$2]; next } $2 in visible && !seen[$0]++' repositories - > queue.new
+mv queue.new queue
+echo "$now" > last_run
+
+while read -r interval repository; do
+  installation="$(grep -m 1 " $repository$" repositories | cut -d ' ' -f 1)"
+  GH_TOKEN="${tokens[$installation]}"
+  [ -n "$GH_TOKEN" ] || continue
+  if error="$(gh api --silent -X POST /repos/"$repository"/dispatches -f event_type=cron."$interval" 2>&1 < /dev/null)"; then
+    grep -vxF "$interval $repository" queue > queue.new
+    mv queue.new queue
+  else
+    echo "Dispatching cron.$interval to $repository failed: $error" >&2
+    [[ "${error,,}" != *"rate limit"* ]] || tokens[$installation]=""
+  fi
+  sleep 1
+done < queue
+
+[ ! -s queue ]

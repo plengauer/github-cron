@@ -1,0 +1,53 @@
+name: Publish
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - meta/debian/control
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      released: ${{ steps.version.outputs.released }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: |
+          version="$(grep '^Version: ' meta/debian/control | cut -d ' ' -f 2)"
+          releases="$(gh release list --limit 1000 --json tagName --jq '.[].tagName')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "released=$(grep -qxF "v$version" <<< "$releases" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: version
+    if: needs.version.outputs.released == 'false'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [version, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: github-cron_${{ needs.version.outputs.version }}_all.deb
+      - run: gh release create v"$VERSION" github-cron_"$VERSION"_all.deb --target "$GITHUB_SHA" --title v"$VERSION" --generate-notes
