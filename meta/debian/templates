@@ -16,6 +16,7 @@ Type: string
 Description: OTLP endpoint (optional):
  The endpoint to export traces, metrics, and logs to, for example
  https://collector.example.com:4318. Leave empty to not export any telemetry.
+ This only has an effect if the package opentelemetry-shell is installed.
 
 Template: github-cron/otlp_headers
 Type: password

@@ -2,7 +2,7 @@
 export OTEL_SERVICE_NAME="GitHub Cron"
 export OTEL_SHELL_CONFIG_MUTE_BUILTINS=TRUE
 . /etc/github-cron/github-cron.conf || exit 1
-. otel.sh
+if type otel.sh 1> /dev/null 2> /dev/null; then . otel.sh; fi
 set -o pipefail
 cd /var/lib/github-cron && touch queue repositories || exit 1
 

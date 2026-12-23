@@ -24,17 +24,12 @@ on:
 
 ## Install
 1. Create a GitHub App with the repository permission `Contents: write`, generate a private key, and install the app on all accounts and repositories that should be triggered.
-2. Add the package repository of [OpenTelemetry for shell](https://github.com/plengauer/Thoth), which is a dependency:
-   ```bash
-   echo "deb [arch=all trusted=yes] https://plengauer.github.io/Thoth stable main" | sudo tee /etc/apt/sources.list.d/otel.list
-   sudo apt-get update
-   ```
-3. Download the package from the [releases](https://github.com/plengauer/github-cron/releases) and install it:
+2. Download the package from the [releases](https://github.com/plengauer/github-cron/releases) and install it:
    ```bash
    sudo apt-get install ./github-cron_*_all.deb
    ```
 
-The installation asks for the ID of the app, the path to its private key, and optionally an OTLP endpoint and headers. It fails if the ID or the key is missing or invalid. The key is copied to `/etc/github-cron/private-key.pem`, readable only by root, so delete the original afterwards.
+The installation asks for the ID of the app, the path to its private key, and optionally an OTLP endpoint and headers. Telemetry is only exported if [OpenTelemetry for shell](https://github.com/plengauer/Thoth) is installed. The installation fails if the ID or the key is missing or invalid. The key is copied to `/etc/github-cron/private-key.pem`, readable only by root, so delete the original afterwards.
 
 For unattended installations, set the answers first:
 ```bash

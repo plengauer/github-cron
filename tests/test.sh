@@ -12,7 +12,6 @@ function run { : > "$work"/dispatched; echo "$1" > "$work"/now; github-cron 2> "
 function count { grep -c "^$1 " "$work"/dispatched || true; }
 
 mkdir "$work"/bin
-[ -n "$REAL_OTEL" ] || echo > "$work"/bin/otel.sh
 cat > "$work"/bin/date <<'FAKE_DATE'
 #!/bin/bash
 if [ "$*" = +%s ]; then cat "$FAKE"/now; else exec /usr/bin/date "$@"; fi
@@ -58,7 +57,6 @@ dpkg --configure --force-depends github-cron > "$work"/log 2>&1 && status=0 || s
 check "install fails if the private key is invalid" "$status" 1
 openssl genrsa -out "$work"/key.pem 2048 2> /dev/null
 cp "$work"/key.pem "$work"/key.expected
-[ -z "$REAL_OTEL" ] || printf 'github-cron github-cron/otlp_endpoint string %s\n' "$REAL_OTEL" | debconf-set-selections
 dpkg --configure --force-depends github-cron > "$work"/log 2>&1 || { cat "$work"/log; exit 1; }
 check "private key is copied" "$(cat /etc/github-cron/private-key.pem)" "$(cat "$work"/key.expected)"
 check "secrets are only readable by root" "$(stat -c '%a %U:%G' /etc/github-cron /etc/github-cron/private-key.pem /etc/github-cron/github-cron.conf)" "$(printf '700 root:root\n400 root:root\n400 root:root')"
@@ -73,11 +71,9 @@ check "first run dispatches hourly once per repository" "$(count hourly)" 40
 run "$((start + 60))"
 check "second run in the same hour dispatches nothing" "$(wc -l < "$work"/dispatched)" 0
 
-if [ -z "$REAL_OTEL" ]; then
-  for hour in $(seq 1 24); do run "$((start + hour * 3600))"; cat "$work"/dispatched; done > "$work"/day
-  check "every repository gets 24 hourly per day" "$(grep -c '^hourly ' "$work"/day)" 960
-  check "every repository gets exactly one daily per day" "$(grep '^daily ' "$work"/day | sort | uniq -c | awk '{ print $1 }' | sort | uniq -c | xargs)" "40 1"
-fi
+for hour in $(seq 1 24); do run "$((start + hour * 3600))"; cat "$work"/dispatched; done > "$work"/day
+check "every repository gets 24 hourly per day" "$(grep -c '^hourly ' "$work"/day)" 960
+check "every repository gets exactly one daily per day" "$(grep '^daily ' "$work"/day | sort | uniq -c | awk '{ print $1 }' | sort | uniq -c | xargs)" "40 1"
 
 echo $((start + 24 * 3600)) > /var/lib/github-cron/last_run
 run "$((start + 366 * 24 * 3600))"
