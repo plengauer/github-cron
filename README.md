@@ -52,7 +52,7 @@ The key is then fetched on every run (the latest version, unless the name ends i
 Any process on the VM can act as its service account, so use a dedicated account with no other permissions and do not run untrusted software on the VM. If the secret cannot be read, dispatches are stored and retried in the next run.
 
 ## Telemetry
-If [OpenTelemetry for shell](https://github.com/plengauer/Thoth) is installed, the script is instrumented with it. The package does not configure it or set any `OTEL_*` variables, so its defaults apply, which export to a collector on `localhost`.
+If [OpenTelemetry for shell](https://github.com/plengauer/Thoth) is installed, the script is instrumented with it under the service name `GitHub Cron`, without spans for builtins and internal commands. The package does not configure where to export to, so the defaults apply, which export to a collector on `localhost`.
 
 ## Failed and missed dispatches
 Dispatches that fail, and those missed because the machine was off, are stored in `/var/lib/github-cron/queue` and sent first in the next run. Every event is stored at most once per repository, so nothing is sent twice in a row after an outage. Stored dispatches are dropped once the app can no longer see the repository or the repository is archived.
