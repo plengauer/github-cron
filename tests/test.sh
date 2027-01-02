@@ -21,6 +21,12 @@ cat > "$work"/bin/sleep <<'FAKE_SLEEP'
 FAKE_SLEEP
 cat > "$work"/bin/curl <<'FAKE_CURL'
 #!/bin/bash
+case "$*" in
+  *metadata.google.internal*) echo '{"access_token":"gcp_fake"}'; exit ;;
+  *secretmanager.googleapis.com/v1/projects/p/secrets/s/versions/latest:access*)
+    grep -qxF 'Authorization: Bearer gcp_fake' && [ -e "$FAKE"/secret ] || exit 22
+    echo "{\"payload\":{\"data\":\"$(base64 -w 0 "$FAKE"/secret)\"}}"; exit ;;
+esac
 grep -qE '^Authorization: Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$' || exit 22
 ! [ -e "$FAKE"/offline ] || exit 6
 case "$*" in
@@ -110,6 +116,24 @@ echo 'gh: You have exceeded a secondary rate limit (HTTP 403)' > "$work"/error
 : > "$work"/tried
 run "$((now + 18000))"
 check "a rate limit stops further requests" "$(wc -l < "$work"/tried)" 1
+
+: > "$work"/broken
+seq -f 'owner/repo.%g' 1 40 > "$work"/repositories
+echo 'github-cron github-cron/github_app_private_key string projects/p/secrets/s' | debconf-set-selections
+dpkg --install --force-depends "$package" > "$work"/log 2>&1 && status=0 || status=$?
+check "install fails if the secret cannot be read" "$status" 1
+echo garbage > "$work"/secret
+dpkg --configure --force-depends github-cron > "$work"/log 2>&1 && status=0 || status=$?
+check "install fails if the secret is not a private key" "$status" 1
+cp "$work"/key.expected "$work"/secret
+dpkg --configure --force-depends github-cron > "$work"/log 2>&1 || { cat "$work"/log; exit 1; }
+check "no private key is stored when using a secret" "$(ls /etc/github-cron)" github-cron.conf
+rm /var/lib/github-cron/queue /var/lib/github-cron/last_run
+run "$((now + 21600))"
+check "dispatching works with a secret" "$status $(count hourly)" "0 40"
+rm "$work"/secret
+run "$((now + 25200))"
+check "an unreadable secret stores everything" "$status $(grep -c '^hourly ' /var/lib/github-cron/queue)" "1 40"
 
 dpkg --purge --force-depends github-cron > /dev/null 2>&1
 check "purge removes all secrets and state" "$(ls -d /etc/github-cron /var/lib/github-cron 2> /dev/null)" ""

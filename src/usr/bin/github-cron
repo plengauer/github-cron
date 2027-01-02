@@ -10,13 +10,19 @@ if type otel.sh 1> /dev/null 2> /dev/null; then . otel.sh; fi
 cd /var/lib/github-cron && touch queue repositories || exit 1
 
 function base64url { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+function private_key {
+  case "$GITHUB_APP_PRIVATE_KEY" in
+    projects/*) /usr/lib/github-cron/secret "$GITHUB_APP_PRIVATE_KEY" ;;
+    *) cat "$GITHUB_APP_PRIVATE_KEY" ;;
+  esac
+}
 function github_app { curl -sS --fail --retry 3 --max-time 60 -H 'Accept: application/vnd.github+json' -H @- "$@" <<< "Authorization: Bearer $jwt"; }
 
 now="$(($(date +%s) / 3600 * 3600))"
 last="$(cat last_run 2> /dev/null || echo "$((now - 3600))")"
 
 unsigned="$(echo '{"alg":"RS256","typ":"JWT"}' | base64url).$(jq -nc --arg iss "$GITHUB_APP_ID" '(now | floor) as $now | { iat: ($now - 60), exp: ($now + 540), iss: $iss }' | base64url)"
-jwt="$unsigned.$(echo -n "$unsigned" | openssl dgst -sha256 -sign /etc/github-cron/private-key.pem -binary | base64url)"
+jwt="$unsigned.$(echo -n "$unsigned" | openssl dgst -sha256 -sign <(private_key) -binary | base64url)"
 
 export GH_TOKEN
 declare -A tokens
