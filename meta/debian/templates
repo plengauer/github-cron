@@ -7,9 +7,15 @@ Description: GitHub App ID:
 
 Template: github-cron/github_app_private_key
 Type: string
-Description: Absolute path to the private key (.pem) of the GitHub App:
- The file is copied to /etc/github-cron/private-key.pem, where only root can read
+Description: Private key (.pem) of the GitHub App, as a path or a secret name:
+ Either the absolute path to the key file, or the name of a Google Cloud Secret
+ Manager secret holding it, like projects/my-project/secrets/my-secret.
+ .
+ A file is copied to /etc/github-cron/private-key.pem, where only root can read
  it. The original file is not needed after the installation and should be deleted.
+ .
+ A secret is fetched on every run with the service account of this VM and is
+ never stored on disk.
 
 Template: github-cron/otlp_endpoint
 Type: string
@@ -27,5 +33,5 @@ Description: OTLP headers (optional):
 Template: github-cron/invalid
 Type: error
 Description: Invalid GitHub App configuration
- The GitHub App ID is mandatory, and the path to its private key must be absolute
- and point to an existing file.
+ The GitHub App ID is mandatory, and its private key must be the name of a secret
+ or an absolute path to an existing file.

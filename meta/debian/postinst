@@ -20,20 +20,30 @@ db_get github-cron/otlp_headers
 otlp_headers="$RET"
 
 [ -n "$app_id" ] || fail "The GitHub App ID is missing."
-[[ "$private_key" = /* ]] && [ -f "$private_key" ] && [ -r "$private_key" ] || fail "The private key '$private_key' is not a readable file with an absolute path."
-openssl pkey -in "$private_key" -passin pass: -noout 2> /dev/null || fail "The file '$private_key' is not a valid unencrypted private key."
-
 install -d -o root -g root -m 0700 "$directory" /var/lib/github-cron
-if ! [ "$private_key" -ef "$directory"/private-key.pem ]; then
-  install -o root -g root -m 0400 "$private_key" "$directory"/private-key.pem.new
-  mv "$directory"/private-key.pem.new "$directory"/private-key.pem
-  db_set github-cron/github_app_private_key "$directory"/private-key.pem
+if [[ "$private_key" = projects/*/secrets/* ]]; then
+  key="$(/usr/lib/github-cron/secret "$private_key")" || fail "The secret '$private_key' cannot be read. Does it have a version, and may the service account of this VM access it?"
+  openssl pkey -in <(printf '%s\n' "$key") -passin pass: -noout 2> /dev/null || fail "The secret '$private_key' is not a valid unencrypted private key."
+  unset key
+  rm -f "$directory"/private-key.pem
+else
+  [[ "$private_key" = /* ]] && [ -f "$private_key" ] && [ -r "$private_key" ] || fail "The private key '$private_key' is neither a secret nor a readable file with an absolute path."
+  openssl pkey -in "$private_key" -passin pass: -noout 2> /dev/null || fail "The file '$private_key' is not a valid unencrypted private key."
+  if ! [ "$private_key" -ef "$directory"/private-key.pem ]; then
+    install -o root -g root -m 0400 "$private_key" "$directory"/private-key.pem.new
+    mv "$directory"/private-key.pem.new "$directory"/private-key.pem
+    private_key="$directory"/private-key.pem
+    db_set github-cron/github_app_private_key "$private_key"
+  else
+    private_key="$directory"/private-key.pem
+  fi
+  chown root:root "$private_key"
+  chmod 0400 "$private_key"
 fi
-chown root:root "$directory"/private-key.pem
-chmod 0400 "$directory"/private-key.pem
 
 {
   printf 'GITHUB_APP_ID=%q\n' "$app_id"
+  printf 'GITHUB_APP_PRIVATE_KEY=%q\n' "$private_key"
   if [ -n "$otlp_endpoint" ]; then
     printf 'export OTEL_EXPORTER_OTLP_ENDPOINT=%q\n' "$otlp_endpoint"
     printf 'export OTEL_EXPORTER_OTLP_HEADERS=%q\n' "$otlp_headers"

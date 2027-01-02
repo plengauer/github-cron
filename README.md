@@ -29,7 +29,7 @@ on:
    sudo apt-get install ./github-cron_*_all.deb
    ```
 
-The installation asks for the ID of the app, the path to its private key, and optionally an OTLP endpoint and headers. Telemetry is only exported if [OpenTelemetry for shell](https://github.com/plengauer/Thoth) is installed. The installation fails if the ID or the key is missing or invalid. The key is copied to `/etc/github-cron/private-key.pem`, readable only by root, so delete the original afterwards.
+The installation asks for the ID of the app, its private key (a file path or a secret name, see below), and optionally an OTLP endpoint and headers. Telemetry is only exported if [OpenTelemetry for shell](https://github.com/plengauer/Thoth) is installed. The installation fails if the ID or the key is missing or invalid. A key file is copied to `/etc/github-cron/private-key.pem`, readable only by root, so delete the original afterwards.
 
 For unattended installations, set the answers first:
 ```bash
@@ -38,6 +38,18 @@ github-cron github-cron/github_app_private_key string /path/to/key.pem"
 ```
 
 To change the configuration or rotate the key, run `sudo dpkg-reconfigure github-cron`. The files in `/etc/github-cron` are generated, so do not edit them.
+
+### Keep the key in Google Cloud Secret Manager
+On a Compute Engine VM, answer the private key question with the name of a secret instead of a path:
+```
+projects/<project>/secrets/<secret>
+```
+The key is then fetched on every run (the latest version, unless the name ends in `/versions/<number>`) and never written to disk, so rotating it only needs a new secret version. This requires that
+- the Secret Manager API is enabled,
+- the VM has a service account with the access scope `cloud-platform`, and
+- that service account has the role `Secret Manager Secret Accessor` on the secret.
+
+Any process on the VM can act as its service account, so use a dedicated account with no other permissions and do not run untrusted software on the VM. If the secret cannot be read, dispatches are stored and retried in the next run.
 
 ## Failed and missed dispatches
 Dispatches that fail, and those missed because the machine was off, are stored in `/var/lib/github-cron/queue` and sent first in the next run. Every event is stored at most once per repository, so nothing is sent twice in a row after an outage. Stored dispatches are dropped once the app can no longer see the repository or the repository is archived.
