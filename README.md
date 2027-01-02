@@ -29,7 +29,7 @@ on:
    sudo apt-get install ./github-cron_*_all.deb
    ```
 
-The installation asks for the ID of the app, its private key (a file path or a secret name, see below), and optionally an OTLP endpoint and headers. Telemetry is only exported if [OpenTelemetry for shell](https://github.com/plengauer/Thoth) is installed. The installation fails if the ID or the key is missing or invalid. A key file is copied to `/etc/github-cron/private-key.pem`, readable only by root, so delete the original afterwards.
+The installation asks for the ID of the app and its private key (a file path or a secret name, see below). The installation fails if the ID or the key is missing or invalid. A key file is copied to `/etc/github-cron/private-key.pem`, readable only by root, so delete the original afterwards.
 
 For unattended installations, set the answers first:
 ```bash
@@ -50,6 +50,9 @@ The key is then fetched on every run (the latest version, unless the name ends i
 - that service account has the role `Secret Manager Secret Accessor` on the secret.
 
 Any process on the VM can act as its service account, so use a dedicated account with no other permissions and do not run untrusted software on the VM. If the secret cannot be read, dispatches are stored and retried in the next run.
+
+## Telemetry
+If [OpenTelemetry for shell](https://github.com/plengauer/Thoth) is installed, the script is instrumented with it. The package does not configure it or set any `OTEL_*` variables, so its defaults apply, which export to a collector on `localhost`.
 
 ## Failed and missed dispatches
 Dispatches that fail, and those missed because the machine was off, are stored in `/var/lib/github-cron/queue` and sent first in the next run. Every event is stored at most once per repository, so nothing is sent twice in a row after an outage. Stored dispatches are dropped once the app can no longer see the repository or the repository is archived.
