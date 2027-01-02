@@ -66,6 +66,7 @@ cp "$work"/key.pem "$work"/key.expected
 dpkg --configure --force-depends github-cron > "$work"/log 2>&1 || { cat "$work"/log; exit 1; }
 check "private key is copied" "$(cat /etc/github-cron/private-key.pem)" "$(cat "$work"/key.expected)"
 check "secrets are only readable by root" "$(stat -c '%a %U:%G' /etc/github-cron /etc/github-cron/private-key.pem /etc/github-cron/github-cron.conf)" "$(printf '700 root:root\n400 root:root\n400 root:root')"
+check "no telemetry is configured" "$(grep -c OTEL /etc/github-cron/github-cron.conf)" 0
 rm "$work"/key.pem
 dpkg --install --force-depends "$package" > "$work"/log 2>&1 || { cat "$work"/log; exit 1; }
 check "reinstall keeps the private key" "$(cat /etc/github-cron/private-key.pem)" "$(cat "$work"/key.expected)"

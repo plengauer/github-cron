@@ -17,19 +17,6 @@ Description: Private key (.pem) of the GitHub App, as a path or a secret name:
  A secret is fetched on every run with the service account of this VM and is
  never stored on disk.
 
-Template: github-cron/otlp_endpoint
-Type: string
-Description: OTLP endpoint (optional):
- The endpoint to export traces, metrics, and logs to, for example
- https://collector.example.com:4318. Leave empty to not export any telemetry.
- This only has an effect if the package opentelemetry-shell is installed.
-
-Template: github-cron/otlp_headers
-Type: password
-Description: OTLP headers (optional):
- Comma-separated headers to send to the OTLP endpoint, for example
- "Authorization=Bearer abc". Leave empty if no headers are needed.
-
 Template: github-cron/invalid
 Type: error
 Description: Invalid GitHub App configuration

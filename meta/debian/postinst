@@ -14,10 +14,6 @@ db_get github-cron/github_app_id
 app_id="$RET"
 db_get github-cron/github_app_private_key
 private_key="$RET"
-db_get github-cron/otlp_endpoint
-otlp_endpoint="$RET"
-db_get github-cron/otlp_headers
-otlp_headers="$RET"
 
 [ -n "$app_id" ] || fail "The GitHub App ID is missing."
 install -d -o root -g root -m 0700 "$directory" /var/lib/github-cron
@@ -44,12 +40,6 @@ fi
 {
   printf 'GITHUB_APP_ID=%q\n' "$app_id"
   printf 'GITHUB_APP_PRIVATE_KEY=%q\n' "$private_key"
-  if [ -n "$otlp_endpoint" ]; then
-    printf 'export OTEL_EXPORTER_OTLP_ENDPOINT=%q\n' "$otlp_endpoint"
-    printf 'export OTEL_EXPORTER_OTLP_HEADERS=%q\n' "$otlp_headers"
-  else
-    printf 'export OTEL_%s_EXPORTER=none\n' TRACES METRICS LOGS
-  fi
 } > "$directory"/github-cron.conf.new
 chmod 0400 "$directory"/github-cron.conf.new
 mv "$directory"/github-cron.conf.new "$directory"/github-cron.conf

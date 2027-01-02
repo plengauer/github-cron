@@ -2,10 +2,19 @@
 . /etc/github-cron/github-cron.conf || exit 1
 set -o pipefail
 
-export OTEL_SERVICE_NAME="GitHub Cron"
-export OTEL_SHELL_CONFIG_MUTE_BUILTINS=TRUE
-export OTEL_SHELL_CONFIG_MUTE_INTERNALS=TRUE
-if type otel.sh 1> /dev/null 2> /dev/null; then . otel.sh; fi
+if type otel.sh 1> /dev/null 2> /dev/null; then
+  export OTEL_SERVICE_NAME="GitHub Cron" 
+  export OTEL_SHELL_CONFIG_MUTE_BUILTINS=TRUE 
+  export OTEL_SHELL_CONFIG_MUTE_INTERNALS=TRUE
+  . otelapi.sh
+  otel_init
+  span="$(otel_span_start CONSUMER tick)"
+  otel_span_activate "$span"
+  otel_span_end "$span"
+  otel_shutdown
+  unset span
+  . otel.sh
+fi
 
 cd /var/lib/github-cron && touch queue repositories || exit 1
 
@@ -29,7 +38,7 @@ declare -A tokens
 while read -r installation; do
   GH_TOKEN="$(github_app -X POST https://api.github.com/app/installations/"$installation"/access_tokens | jq -r '.token')"
   tokens[$installation]="$GH_TOKEN"
-  [ -n "$GH_TOKEN" ] && gh api --paginate '/installation/repositories?per_page=100' --jq '.repositories[] | select(.archived or .disabled | not) | .full_name' < /dev/null | sed "s~^~$installation ~" > repositories.fetched && cat repositories.fetched || grep "^$installation " repositories
+  [[ -n "$GH_TOKEN" ]] && gh api --paginate '/installation/repositories?per_page=100' --jq '.repositories[] | select(.archived or .disabled | not) | .full_name' < /dev/null | sed "s~^~$installation ~" > repositories.fetched && cat repositories.fetched || grep "^$installation " repositories
 done < <(github_app 'https://api.github.com/app/installations?per_page=100' | jq -r '.[] | select(.suspended_at == null) | .id' || cut -d ' ' -f 1 repositories | sort -u) > repositories.new
 mv repositories.new repositories
 [ -s repositories ] || { echo "No repositories are accessible." >&2; exit 1; }
@@ -53,7 +62,7 @@ echo "$now" > last_run
 while read -r interval repository; do
   installation="$(grep -m 1 " $repository$" repositories | cut -d ' ' -f 1)"
   GH_TOKEN="${tokens[$installation]}"
-  [ -n "$GH_TOKEN" ] || continue
+  [[ -n "$GH_TOKEN" ]] || continue
   if error="$(gh api --silent -X POST /repos/"$repository"/dispatches -f event_type=cron."$interval" 2>&1 < /dev/null)"; then
     grep -vxF "$interval $repository" queue > queue.new
     mv queue.new queue
