@@ -2,7 +2,19 @@
 . /etc/github-cron/github-cron.conf || exit 1
 set -o pipefail
 
-if type otel.sh 1> /dev/null 2> /dev/null; then . otel.sh; fi
+if type otel.sh 1> /dev/null 2> /dev/null; then
+  export OTEL_SERVICE_NAME="GitHub Cron" 
+  export OTEL_SHELL_CONFIG_MUTE_BUILTINS=TRUE 
+  export OTEL_SHELL_CONFIG_MUTE_INTERNALS=TRUE
+  . otelapi.sh
+  otel_init
+  span="$(otel_span_start CONSUMER tick)"
+  otel_span_activate "$span"
+  otel_span_end "$span"
+  otel_shutdown
+  unset span
+  . otel.sh
+fi
 
 cd /var/lib/github-cron && touch queue repositories || exit 1
 
